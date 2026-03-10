@@ -36,24 +36,28 @@ export async function initDiscord(): Promise<void> {
         // registar slash commands
         await registerCommands();
 
-        // validar canal de destino
-        const channel = await client.channels.fetch(config.channelId);
-        if (!channel || !channel.isTextBased()) {
-          reject(
-            new Error(
-              `Canal ${config.channelId} não é um canal de texto ou não existe.`
-            )
+        // validar canal de destino (só se Instagram estiver ativo)
+        if (config.enableInstagram) {
+          const channel = await client.channels.fetch(config.channelId);
+          if (!channel || !channel.isTextBased()) {
+            reject(
+              new Error(
+                `Canal ${config.channelId} não é um canal de texto ou não existe.`
+              )
+            );
+            return;
+          }
+
+          targetChannel = channel as TextChannel;
+          console.log(
+            `[discord] canal de destino: #${targetChannel.name} (${targetChannel.guild.name})`
           );
-          return;
         }
 
-        targetChannel = channel as TextChannel;
-        console.log(
-          `[discord] canal de destino: #${targetChannel.name} (${targetChannel.guild.name})`
-        );
-
         // agendar verificação diária de aniversários
-        scheduleBirthdayCheck(client);
+        if (config.enableBirthdays) {
+          scheduleBirthdayCheck(client);
+        }
 
         resolve();
       } catch (err) {

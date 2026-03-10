@@ -13,6 +13,7 @@ Bot Discord que monitoriza uma conta pública de Instagram e publica automaticam
 - ⏱️ Intervalo de polling configurável (Graph API)
 - 💾 Persistência de IDs de posts já vistos em disco
 - 🔄 Retry automático & shutdown gracioso
+- ⚙️ **Features selecionaveis com toggles** — ativa/desativa Instagram, aniversários e calendário via `.env`
 
 ---
 
@@ -122,7 +123,12 @@ DISCORD_APP_ID=o_teu_application_id
 DISCORD_CHANNEL_ID=o_id_do_canal
 INSTAGRAM_USERNAME=ciaacoimbra
 
-# "ifttt" ou "graphapi"
+# Feature toggles (true/false — default: true)
+ENABLE_INSTAGRAM=true
+ENABLE_BIRTHDAYS=true
+ENABLE_CALENDAR=true
+
+# "ifttt" ou "graphapi" (só se ENABLE_INSTAGRAM=true)
 INSTAGRAM_PROVIDER=ifttt
 
 # só relevante para graphapi
@@ -136,10 +142,10 @@ WEBHOOK_SECRET=um_segredo_qualquer
 # INSTAGRAM_ACCESS_TOKEN=o_teu_long_lived_token
 # INSTAGRAM_USER_ID=o_teu_ig_user_id
 
-# canal onde os embeds de aniversário são enviados
+# canal onde os embeds de aniversário são enviados (só se ENABLE_BIRTHDAYS=true)
 BIRTHDAY_CHANNEL_ID=o_id_do_canal_aniversarios
 
-# Google Calendar (calendário público)
+# Google Calendar (só se ENABLE_CALENDAR=true)
 GOOGLE_API_KEY=a_tua_chave_api_google
 GOOGLE_CALENDAR_ID=o_id_do_calendario@group.calendar.google.com
 ```

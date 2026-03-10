@@ -1,5 +1,5 @@
 import cron from "node-cron";
-import { config } from "./config";
+import { config, validateConfig } from "./config";
 import { initDiscord, sendPostEmbed, destroyDiscord } from "./bot";
 import { PostStore } from "./store";
 import {
@@ -67,48 +67,54 @@ async function pollProvider(provider: InstagramProvider): Promise<void> {
 // ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-  console.log("🤖 CIAAC Bot — Instagram -> Discord");
-  console.log(`   conta: @${config.instagramUsername}`);
-  console.log(`   provider: ${config.instagramProvider}`);
+  validateConfig();
+
+  console.log("🤖 CIAAC Bot");
+  if (config.enableInstagram) {
+    console.log(`   Instagram: @${config.instagramUsername} (${config.instagramProvider})`);
+  }
+  console.log(`   Aniversários: ${config.enableBirthdays ? "✅" : "❌"}`);
+  console.log(`   Calendário:   ${config.enableCalendar ? "✅" : "❌"}`);
+  console.log(`   Instagram:   ${config.enableInstagram ? "✅" : "❌"}`);
   console.log();
 
   // ligar ao Discord e registar slash commands
   await initDiscord();
 
-  const provider = createProvider();
+  let provider: InstagramProvider | undefined;
 
-  if (provider.mode === "poll") {
-    // modo polling — verificar periodicamente
-    console.log(`   intervalo: a cada ${config.pollIntervalMinutes} minuto(s)\n`);
+  if (config.enableInstagram) {
+    provider = createProvider();
 
-    // verificação inicial imediata
-    await pollProvider(provider);
+    if (provider.mode === "poll") {
+      console.log(`   intervalo: a cada ${config.pollIntervalMinutes} minuto(s)\n`);
 
-    // agendar verificações periódicas
-    const cronExpr = `*/${config.pollIntervalMinutes} * * * *`;
-    cron.schedule(cronExpr, () => {
-      pollProvider(provider).catch((err) =>
-        console.error("[poll] erro não tratado:", err)
-      );
-    });
+      await pollProvider(provider);
 
-    console.log(`[cron] polling agendado a cada ${config.pollIntervalMinutes} minuto(s).`);
-  } else {
-    // modo push — iniciar servidor webhook
-    await provider.startListening!(async (post) => {
-      if (store.isNew(post.id)) {
-        await sendPostEmbed(post);
-        store.markSeen(post.id);
-      } else {
-        console.log(`[push] publicação ${post.id} já foi enviada, a ignorar.`);
-      }
-    });
+      const cronExpr = `*/${config.pollIntervalMinutes} * * * *`;
+      cron.schedule(cronExpr, () => {
+        pollProvider(provider!).catch((err) =>
+          console.error("[poll] erro não tratado:", err)
+        );
+      });
+
+      console.log(`[cron] polling agendado a cada ${config.pollIntervalMinutes} minuto(s).`);
+    } else {
+      await provider.startListening!(async (post) => {
+        if (store.isNew(post.id)) {
+          await sendPostEmbed(post);
+          store.markSeen(post.id);
+        } else {
+          console.log(`[push] publicação ${post.id} já foi enviada, a ignorar.`);
+        }
+      });
+    }
   }
 
   // encerramento controlado
   const shutdown = async () => {
     console.log("\n👋 a encerrar…");
-    if (provider.stopListening) {
+    if (provider?.stopListening) {
       await provider.stopListening();
     }
     destroyDiscord();

@@ -27,8 +27,8 @@ import { eventsCommand, handleEventsCommand } from "./calendar";
 // ---------------------------------------------------------------------------
 
 export const commands = [
-  birthdayCommand,
-  eventsCommand,
+  ...(config.enableBirthdays ? [birthdayCommand] : []),
+  ...(config.enableCalendar ? [eventsCommand] : []),
 
   // /help — mostra a lista de comandos
   new SlashCommandBuilder()
@@ -183,9 +183,11 @@ export async function handleCommand(
     case "announce":
       return handleAnnounceCommand(interaction);
     case "birthday":
-      return handleBirthdayCommand(interaction);
+      if (config.enableBirthdays) return handleBirthdayCommand(interaction);
+      break;
     case "events":
-      return handleEventsCommand(interaction);
+      if (config.enableCalendar) return handleEventsCommand(interaction);
+      break;
     case "help":
       return handleHelpCommand(interaction);
   }
@@ -521,7 +523,7 @@ async function handleAnnounceCommand(
 async function handleHelpCommand(
   interaction: ChatInputCommandInteraction
 ): Promise<void> {
-  const embedsAnuncios = new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setTitle("📋 Comandos do CIAAC Bot")
     .setColor(0x5865f2)
     .setDescription(
@@ -538,31 +540,38 @@ async function handleHelpCommand(
           "`/announce` — Enviar anúncio formatado (com @everyone opcional)",
         ].join("\n"),
       },
-      {
-        name: "🎂 Aniversários",
-        value: [
-          "`/birthday set <dia> <mes>` — Registar o teu aniversário",
-          "`/birthday remove` — Remover o teu aniversário",
-          "`/birthday list` — Ver todos os aniversários registados",
-          "`/birthday check` — Verificar aniversários de hoje",
-        ].join("\n"),
-      },
-      {
-        name: "📅 Calendário",
-        value: [
-          "`/events` — Ver próximos eventos do calendário",
-          "`/events quantidade:<n>` — Mostrar até N eventos (max 10)",
-        ].join("\n"),
-      },
-      {
-        name: "❓ Utilitários",
-        value: "`/help` — Mostra esta mensagem",
-      },
-    )
-    .setFooter({ text: "CIAAC Bot" })
-    .setTimestamp();
+    );
 
-  await interaction.reply({ embeds: [embedsAnuncios], ephemeral: true });
+  if (config.enableBirthdays) {
+    embed.addFields({
+      name: "🎂 Aniversários",
+      value: [
+        "`/birthday set <dia> <mes>` — Registar o teu aniversário",
+        "`/birthday remove` — Remover o teu aniversário",
+        "`/birthday list` — Ver todos os aniversários registados",
+        "`/birthday check` — Verificar aniversários de hoje",
+      ].join("\n"),
+    });
+  }
+
+  if (config.enableCalendar) {
+    embed.addFields({
+      name: "📅 Calendário",
+      value: [
+        "`/events` — Ver próximos eventos do calendário",
+        "`/events quantidade:<n>` — Mostrar até N eventos (max 10)",
+      ].join("\n"),
+    });
+  }
+
+  embed.addFields({
+    name: "❓ Utilitários",
+    value: "`/help` — Mostra esta mensagem",
+  });
+
+  embed.setFooter({ text: "CIAAC Bot" }).setTimestamp();
+
+  await interaction.reply({ embeds: [embed], ephemeral: true });
 }
 
 // ---------------------------------------------------------------------------
