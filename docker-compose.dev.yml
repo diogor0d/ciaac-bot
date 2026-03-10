@@ -1,0 +1,9 @@
+services:
+  ciaac-bot:
+    build:
+      context: .
+      target: dev
+    # monta o código-fonte para hot reload sem reconstruir a imagem
+    volumes:
+      - ./src:/app/src
+      - bot-data:/app/data

@@ -1,0 +1,19 @@
+services:
+  ciaac-bot:
+    build: .
+    restart: unless-stopped
+
+    # passa o ficheiro .env diretamente para o container
+    env_file: .env
+
+    ports:
+      # expõe a porta do webhook IFTTT para o exterior
+      # remover se usar INSTAGRAM_PROVIDER=graphapi
+      - "${WEBHOOK_PORT:-3000}:3000"
+
+    volumes:
+      # persistência dos IDs de posts já vistos
+      - bot-data:/app/data
+
+volumes:
+  bot-data:
