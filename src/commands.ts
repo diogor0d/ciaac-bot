@@ -20,6 +20,7 @@ import {
 } from "discord.js";
 import { config } from "./config";
 import { birthdayCommand, handleBirthdayCommand } from "./birthday";
+import { eventsCommand, handleEventsCommand } from "./calendar";
 
 // ---------------------------------------------------------------------------
 // definição dos slash commands
@@ -27,6 +28,7 @@ import { birthdayCommand, handleBirthdayCommand } from "./birthday";
 
 export const commands = [
   birthdayCommand,
+  eventsCommand,
 
   // /help — mostra a lista de comandos
   new SlashCommandBuilder()
@@ -182,6 +184,8 @@ export async function handleCommand(
       return handleAnnounceCommand(interaction);
     case "birthday":
       return handleBirthdayCommand(interaction);
+    case "events":
+      return handleEventsCommand(interaction);
     case "help":
       return handleHelpCommand(interaction);
   }
@@ -541,6 +545,13 @@ async function handleHelpCommand(
           "`/birthday remove` — Remover o teu aniversário",
           "`/birthday list` — Ver todos os aniversários registados",
           "`/birthday check` — Verificar aniversários de hoje",
+        ].join("\n"),
+      },
+      {
+        name: "📅 Calendário",
+        value: [
+          "`/events` — Ver próximos eventos do calendário",
+          "`/events quantidade:<n>` — Mostrar até N eventos (max 10)",
         ].join("\n"),
       },
       {

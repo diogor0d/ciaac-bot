@@ -41,6 +41,14 @@ export const config = {
 
   /** id do canal onde as mensagens de aniversário serão enviadas */
   birthdayChannelId: requireEnv("BIRTHDAY_CHANNEL_ID"),
+
+  // ---- Google Calendar ----
+
+  /** chave de API da Google para aceder a calendários públicos */
+  googleApiKey: requireEnv("GOOGLE_API_KEY"),
+
+  /** ID do calendário público do Google (ex: xxxx@group.calendar.google.com) */
+  googleCalendarId: requireEnv("GOOGLE_CALENDAR_ID"),
 };
 
 function requireEnv(key: string): string {

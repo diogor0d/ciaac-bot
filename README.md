@@ -8,7 +8,8 @@ Bot Discord que monitoriza uma conta pública de Instagram e publica automaticam
 - 🔌 **Provider alternável** — alterna entre Graph API (polling) e IFTTT (webhook push)
 - 💬 Embeds ricos com imagem, legenda, likes e link direto
 - 🎂 **Aniversários** — registo de aniversários com envio automático de embeds festivos
-- 🛠️ **Comandos slash** — `/embed`, `/quickembed`, `/editembed`, `/announce`, `/birthday`, `/help`
+- � **Calendário** — consulta de próximos eventos de um Google Calendar público
+- 🛠️ **Comandos slash** — `/embed`, `/quickembed`, `/editembed`, `/announce`, `/birthday`, `/events`, `/help`
 - ⏱️ Intervalo de polling configurável (Graph API)
 - 💾 Persistência de IDs de posts já vistos em disco
 - 🔄 Retry automático & shutdown gracioso
@@ -137,6 +138,10 @@ WEBHOOK_SECRET=um_segredo_qualquer
 
 # canal onde os embeds de aniversário são enviados
 BIRTHDAY_CHANNEL_ID=o_id_do_canal_aniversarios
+
+# Google Calendar (calendário público)
+GOOGLE_API_KEY=a_tua_chave_api_google
+GOOGLE_CALENDAR_ID=o_id_do_calendario@group.calendar.google.com
 ```
 
 ### Passo 5 — Executar
@@ -199,6 +204,13 @@ docker compose up -d --build
 
 > O bot verifica automaticamente os aniversários todos os dias à meia-noite e envia um embed festivo no canal configurado por `BIRTHDAY_CHANNEL_ID`.
 
+### Calendário
+
+| Comando | Descrição |
+|---------|----------|
+| `/events` | Mostra os próximos eventos do Google Calendar configurado (default: 5). |
+| `/events quantidade:<n>` | Mostra até N eventos (máx. 10). |
+
 ### Utilitários
 
 | Comando | Descrição |
@@ -220,6 +232,7 @@ ciaac-bot/
 │   ├── config.ts          # carregamento e validação de variáveis de ambiente
 │   ├── commands.ts        # definição e registo de slash commands
 │   ├── birthday.ts        # sistema de aniversários (store, comandos, cron)
+│   ├── calendar.ts        # consulta de eventos do Google Calendar
 │   ├── bot.ts             # cliente Discord, routing de interações, envio de embeds
 │   ├── store.ts           # persistência JSON de IDs de posts vistos
 │   └── index.ts           # entry point — factory de providers + wiring
