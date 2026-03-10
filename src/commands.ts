@@ -528,7 +528,7 @@ async function handleHelpCommand(
     .setColor(0x5865f2)
     .setDescription(
       "Aqui estão todos os comandos disponíveis.\n" +
-      "Para mais detalhes, consulta o [README](https://github.com/SEU_USER/SEU_REPO#readme)."
+      "Para mais detalhes, consulta o [README](https://github.com/diogor0d/ciaac-bot/blob/main/README.md)."
     )
     .addFields(
       {
