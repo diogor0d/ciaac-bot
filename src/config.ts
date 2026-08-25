@@ -15,13 +15,13 @@ export const config = {
   // ---- Feature toggles ----
 
   /** ativar integração Instagram (default: true) */
-  enableInstagram: envBool("ENABLE_INSTAGRAM", false),
+  enableInstagram: envBool("ENABLE_INSTAGRAM", true),
 
   /** ativar sistema de aniversários (default: true) */
-  enableBirthdays: envBool("ENABLE_BIRTHDAYS", false),
+  enableBirthdays: envBool("ENABLE_BIRTHDAYS", true),
 
   /** ativar integração Google Calendar (default: true) */
-  enableCalendar: envBool("ENABLE_CALENDAR", false),
+  enableCalendar: envBool("ENABLE_CALENDAR", true),
 
   // ---- Instagram ----
 
@@ -33,6 +33,9 @@ export const config = {
 
   /** frequência de verificação do Instagram em minutos (só para modo poll) */
   pollIntervalMinutes: parseInt(process.env.POLL_INTERVAL_MINUTES ?? "5", 10),
+
+  /** na primeira execução, marcar posts existentes como vistos sem os publicar (default: false = publicar histórico) */
+  backfillOnStart: envBool("BACKFILL_ON_START", false),
 
   // ---- Graph API ----
 
@@ -47,13 +50,21 @@ export const config = {
   /** porta do servidor HTTP para receber webhooks (default: 3000) */
   webhookPort: parseInt(process.env.WEBHOOK_PORT ?? "3000", 10),
 
-  /** segredo para autenticar pedidos de webhook */
+  /** segredo para autenticar pedidos de webhook (obrigatório no modo ifttt) */
   webhookSecret: process.env.WEBHOOK_SECRET ?? "",
+
+  /** ativar endpoint manual de teste /webhook/manual (default: false) */
+  enableManualWebhook: envBool("ENABLE_MANUAL_WEBHOOK", false),
 
   // ---- Birthdays ----
 
   /** id do canal onde as mensagens de aniversário serão enviadas */
   birthdayChannelId: process.env.BIRTHDAY_CHANNEL_ID ?? "",
+
+  // ---- Agendamentos ----
+
+  /** timezone usada pelos crons e pela data "hoje" (default: Europe/Lisbon) */
+  cronTimezone: process.env.CRON_TIMEZONE ?? "Europe/Lisbon",
 
   // ---- Google Calendar ----
 
@@ -83,9 +94,35 @@ function envBool(key: string, defaultValue: boolean): boolean {
 export function validateConfig(): void {
   const errors: string[] = [];
 
+  if (!["graphapi", "ifttt"].includes(config.instagramProvider)) {
+    errors.push("INSTAGRAM_PROVIDER (tem de ser 'graphapi' ou 'ifttt')");
+  }
+
+  if (
+    Number.isNaN(config.pollIntervalMinutes) ||
+    config.pollIntervalMinutes < 1 ||
+    config.pollIntervalMinutes > 59
+  ) {
+    errors.push("POLL_INTERVAL_MINUTES (inteiro entre 1 e 59)");
+  }
+
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: config.cronTimezone });
+  } catch {
+    errors.push(`CRON_TIMEZONE ('${config.cronTimezone}' não é válida)`);
+  }
+
   if (config.enableInstagram) {
     if (!config.channelId) errors.push("DISCORD_CHANNEL_ID");
     if (!config.instagramUsername) errors.push("INSTAGRAM_USERNAME");
+
+    if (config.instagramProvider === "graphapi" && !config.instagramAccessToken) {
+      errors.push("INSTAGRAM_ACCESS_TOKEN (obrigatório no modo graphapi)");
+    }
+
+    if (config.instagramProvider === "ifttt" && !config.webhookSecret) {
+      errors.push("WEBHOOK_SECRET (obrigatório no modo ifttt — endpoint exposto)");
+    }
   }
 
   if (config.enableBirthdays) {
@@ -98,7 +135,7 @@ export function validateConfig(): void {
   }
 
   if (errors.length > 0) {
-    console.error(`❌ Missing required environment variable(s): ${errors.join(", ")}`);
+    console.error(`❌ Configuração inválida:\n   - ${errors.join("\n   - ")}`);
     process.exit(1);
   }
 }

@@ -456,6 +456,7 @@ export async function handleEditEmbedModal(
       channelId
     )) as TextChannel;
     const message = await channel.messages.fetch(messageId);
+    const existing = message.embeds[0];
 
     const embed = new EmbedBuilder().setTitle(title).setTimestamp();
 
@@ -471,6 +472,20 @@ export async function handleEditEmbedModal(
     }
     if (imageUrl) embed.setImage(imageUrl);
     if (footer) embed.setFooter({ text: footer });
+
+    // preservar partes que o modal não edita
+    if (existing?.author) embed.setAuthor(existing.author);
+    if (existing?.thumbnail) embed.setThumbnail(existing.thumbnail.url);
+    if (existing?.url) embed.setURL(existing.url);
+    if (existing?.fields.length) {
+      embed.addFields(
+        existing.fields.map((f) => ({
+          name: f.name,
+          value: f.value,
+          inline: f.inline,
+        }))
+      );
+    }
 
     await message.edit({ embeds: [embed] });
 

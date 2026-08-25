@@ -15,6 +15,7 @@ import {
 } from "./commands";
 import type { InstagramPost } from "./providers/types";
 import { scheduleBirthdayCheck } from "./birthday";
+import { withRetry } from "./retry";
 
 let client: Client;
 let targetChannel: TextChannel;
@@ -107,17 +108,21 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
   } catch (err) {
     console.error("[discord] erro ao processar interação:", err);
 
+    if (!interaction.isRepliable()) return;
+
     const reply = {
       content: "❌ Ocorreu um erro ao processar este comando.",
       ephemeral: true,
     };
 
-    if (interaction.isRepliable()) {
+    try {
       if (interaction.replied || interaction.deferred) {
         await interaction.followUp(reply);
       } else {
         await interaction.reply(reply);
       }
+    } catch (replyErr) {
+      console.error("[discord] falha ao notificar erro ao utilizador:", replyErr);
     }
   }
 }
@@ -190,7 +195,6 @@ export async function sendPostEmbed(post: InstagramPost): Promise<void> {
     })
     .setTitle(post.isVideo ? "📹 Novo Reel / Video" : "📸 Novo Post")
     .setURL(post.permalink)
-    .setImage(post.imageUrl)
     .setTimestamp(post.timestamp * 1000)
     .setFooter({ text: "Instagram" });
 
@@ -203,6 +207,10 @@ export async function sendPostEmbed(post: InstagramPost): Promise<void> {
     embed.setDescription(trimmed);
   }
 
+  if (post.imageUrl) {
+    embed.setImage(post.imageUrl);
+  }
+
   if (post.likes !== undefined) {
     embed.addFields({
       name: "❤️ Likes",
@@ -211,7 +219,7 @@ export async function sendPostEmbed(post: InstagramPost): Promise<void> {
     });
   }
 
-  await targetChannel.send({ embeds: [embed] });
+  await withRetry(() => targetChannel.send({ embeds: [embed] }));
   console.log(`[discord] embed enviado para publicação ${post.shortcode}`);
 }
 

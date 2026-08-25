@@ -18,35 +18,25 @@ export interface InstagramPost {
   likes?: number;
 }
 
-/**
- * interface que todos os providers de dados do Instagram devem implementar.
- *
- * existem dois modos de operação:
- *  - **polling**: o provider implementa `fetchLatestPosts` e o bot chama-o periodicamente.
- *  - **push**: o provider implementa `startListening` e notifica o bot via callback.
- */
-export interface InstagramProvider {
-  /** nome legível do provider (para logs) */
+interface ProviderBase {
   readonly name: string;
-
-  /** modo de operação — `poll` para verificações periódicas, `push` para webhooks */
-  readonly mode: "poll" | "push";
-
-  /**
-   * (modo poll) obtém as publicações mais recentes.
-   * só é chamado se `mode === "poll"`.
-   */
-  fetchLatestPosts?(): Promise<InstagramPost[]>;
-
-  /**
-   * (modo push) inicia a escuta de eventos (ex.: servidor HTTP para webhooks).
-   * chama `onNewPost` sempre que uma nova publicação é detetada.
-   * só é chamado se `mode === "push"`.
-   */
-  startListening?(onNewPost: (post: InstagramPost) => Promise<void>): Promise<void>;
-
-  /**
-   * (modo push) para a escuta de eventos e limpa recursos.
-   */
-  stopListening?(): Promise<void>;
 }
+
+/**
+ * provider de modo polling — o bot chama `fetchLatestPosts` periodicamente.
+ */
+export interface PollProvider extends ProviderBase {
+  readonly mode: "poll";
+  fetchLatestPosts(): Promise<InstagramPost[]>;
+}
+
+/**
+ * provider de modo push — notifica o bot via callback (ex.: webhook HTTP).
+ */
+export interface PushProvider extends ProviderBase {
+  readonly mode: "push";
+  startListening(onNewPost: (post: InstagramPost) => Promise<void>): Promise<void>;
+  stopListening(): Promise<void>;
+}
+
+export type InstagramProvider = PollProvider | PushProvider;

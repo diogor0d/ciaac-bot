@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
 } from "discord.js";
 import { config } from "./config";
+import { withRetry } from "./retry";
 
 // ---------------------------------------------------------------------------
 // tipos
@@ -44,14 +45,16 @@ async function fetchUpcomingEvents(maxResults = 10): Promise<CalendarEvent[]> {
     `&singleEvents=true` +
     `&orderBy=startTime`;
 
-  const res = await fetch(url);
+  const data = await withRetry(async () => {
+    const res = await fetch(url);
 
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Google Calendar API ${res.status}: ${text}`);
-  }
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Google Calendar API ${res.status}: ${text}`);
+    }
 
-  const data = (await res.json()) as { items?: GoogleCalendarItem[] };
+    return (await res.json()) as { items?: GoogleCalendarItem[] };
+  });
 
   return (data.items ?? []).map((item) => {
     const allDay = !item.start?.dateTime;

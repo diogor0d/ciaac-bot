@@ -61,10 +61,19 @@ class BirthdayStore {
   }
 
   /** Retorna todos os userIds cujo aniversário corresponde ao dia e mês dados. */
-  getBirthdaysOn(day: number, month: number): string[] {
+  getBirthdaysOn(day: number, month: number, year?: number): string[] {
     const result: string[] = [];
+
+    // em anos não bissextos, aniversários a 29 de fevereiro celebram-se a 28
+    const matchFeb29 =
+      month === 2 && day === 28 && year !== undefined && !isLeapYear(year);
+
     for (const [userId, entry] of this.entries) {
-      if (entry.day === day && entry.month === month) {
+      if (entry.month !== month) continue;
+
+      if (entry.day === day) {
+        result.push(userId);
+      } else if (matchFeb29 && entry.day === 29) {
         result.push(userId);
       }
     }
@@ -253,8 +262,8 @@ async function handleList(
 async function handleCheck(
   interaction: ChatInputCommandInteraction
 ): Promise<void> {
-  const now = new Date();
-  const userIds = store.getBirthdaysOn(now.getDate(), now.getMonth() + 1);
+  const today = getToday();
+  const userIds = store.getBirthdaysOn(today.day, today.month, today.year);
 
   if (userIds.length === 0) {
     await interaction.reply({
@@ -276,22 +285,25 @@ async function handleCheck(
 // ---------------------------------------------------------------------------
 
 export function scheduleBirthdayCheck(client: Client): void {
-  // executar todos os dias à meia-noite
-  cron.schedule("0 0 * * *", () => {
-    checkBirthdays(client).catch((err) =>
-      console.error("[birthday] erro na verificação diária:", err)
-    );
-  });
+  // executar todos os dias à meia-noite (timezone configurada)
+  cron.schedule(
+    "0 0 * * *",
+    () => {
+      checkBirthdays(client).catch((err) =>
+        console.error("[birthday] erro na verificação diária:", err)
+      );
+    },
+    { timezone: config.cronTimezone }
+  );
 
-  console.log("[birthday] verificação diária agendada (00:00).");
+  console.log(
+    `[birthday] verificação diária agendada (00:00 ${config.cronTimezone}).`
+  );
 }
 
 async function checkBirthdays(client: Client): Promise<void> {
-  const now = new Date();
-  const day = now.getDate();
-  const month = now.getMonth() + 1;
-
-  const userIds = store.getBirthdaysOn(day, month);
+  const today = getToday();
+  const userIds = store.getBirthdaysOn(today.day, today.month, today.year);
   if (userIds.length === 0) {
     console.log("[birthday] nenhum aniversário hoje.");
     return;
@@ -338,4 +350,23 @@ function isValidDate(day: number, month: number): boolean {
   if (month < 1 || month > 12) return false;
   const maxDays = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   return day >= 1 && day <= maxDays[month - 1];
+}
+
+/** data "hoje" (dia, mês, ano) na timezone configurada, independentemente do TZ do sistema. */
+function getToday(): { day: number; month: number; year: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: config.cronTimezone,
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  }).formatToParts(new Date());
+
+  const pick = (type: Intl.DateTimeFormatPartTypes): number =>
+    parseInt(parts.find((p) => p.type === type)?.value ?? "0", 10);
+
+  return { day: pick("day"), month: pick("month"), year: pick("year") };
+}
+
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }

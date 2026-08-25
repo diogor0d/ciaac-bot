@@ -4,6 +4,9 @@ import * as path from "path";
 const DATA_DIR = path.resolve(process.cwd(), "data");
 const STORE_FILE = path.join(DATA_DIR, "seen-posts.json");
 
+/** limite de IDs guardados — evita crescimento indefinido do ficheiro */
+const MAX_SEEN_POSTS = 1000;
+
 interface StoreData {
   /** conjunto de IDs de publicações (shortcodes) que já foram enviadas para o Discord */
   seenIds: string[];
@@ -29,6 +32,7 @@ export class PostStore {
   /** marca uma publicação como vista e guarda no disco. */
   markSeen(postId: string): void {
     this.seen.add(postId);
+    this.prune();
     this.save();
   }
 
@@ -65,6 +69,19 @@ export class PostStore {
       fs.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), "utf-8");
     } catch (err) {
       console.error("[store] Failed to save store file.", err);
+    }
+  }
+
+  /** remove os IDs mais antigos (ordem de inserção) quando se ultrapassa o limite. */
+  private prune(): void {
+    const excess = this.seen.size - MAX_SEEN_POSTS;
+    if (excess <= 0) return;
+
+    const iterator = this.seen.values();
+    for (let i = 0; i < excess; i++) {
+      const oldest = iterator.next().value;
+      if (oldest === undefined) break;
+      this.seen.delete(oldest);
     }
   }
 }

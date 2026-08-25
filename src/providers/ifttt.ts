@@ -1,20 +1,11 @@
 import * as http from "http";
+import { timingSafeEqual } from "crypto";
 import { config } from "../config";
-import type { InstagramPost, InstagramProvider } from "./types";
+import type { InstagramPost, PushProvider } from "./types";
 
-/**
- * provider que recebe webhooks do IFTTT (modo push).
- *
- * funciona assim:
- *  1. o bot abre um servidor HTTP na porta configurada (WEBHOOK_PORT).
- *  2. no IFTTT, cria-se um applet: Instagram "any new photo by you" -> Webhooks "make a web request".
- *  3. o IFTTT faz POST para http://<teu-ip>:<porta>/webhook/ifttt com os dados da publicação.
- *  4. o bot formata o embed personalizado e publica no Discord.
- *
- * o webhook aceita JSON com os campos que o IFTTT envia (ou custom JSON).
- * um segredo (WEBHOOK_SECRET) protege o endpoint contra acessos não autorizados.
- */
-export class IftttProvider implements InstagramProvider {
+const MAX_BODY_BYTES = 64 * 1024;
+
+export class IftttProvider implements PushProvider {
   readonly name = "IFTTT Webhook";
   readonly mode = "push" as const;
 
@@ -23,6 +14,12 @@ export class IftttProvider implements InstagramProvider {
   async startListening(onNewPost: (post: InstagramPost) => Promise<void>): Promise<void> {
     const port = config.webhookPort;
     const secret = config.webhookSecret;
+
+    if (!secret) {
+      throw new Error(
+        "WEBHOOK_SECRET não está definido — recusar expor o endpoint webhook sem autenticação."
+      );
+    }
 
     this.server = http.createServer(async (req, res) => {
       // --- health check ---
@@ -34,15 +31,10 @@ export class IftttProvider implements InstagramProvider {
 
       // --- webhook endpoint ---
       if (req.method === "POST" && req.url === "/webhook/ifttt") {
-        // verificar segredo via query param ou header
         const url = new URL(req.url, `http://localhost:${port}`);
-        const querySecret = url.searchParams.get("secret");
-        const headerSecret = req.headers["x-webhook-secret"] as string | undefined;
-
-        if (secret && querySecret !== secret && headerSecret !== secret) {
+        if (!isAuthorized(url, req, secret)) {
           console.warn("[ifttt] webhook rejeitado — segredo inválido.");
-          res.writeHead(401, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "segredo inválido" }));
+          respondError(res, 401, "segredo inválido");
           return;
         }
 
@@ -53,29 +45,26 @@ export class IftttProvider implements InstagramProvider {
 
           console.log(`[ifttt] nova publicação recebida: ${post.shortcode}`);
 
-          // responder ao IFTTT rapidamente antes de processar
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ success: true }));
 
-          // processar assincronamente
           await onNewPost(post);
         } catch (err) {
           console.error("[ifttt] erro ao processar webhook:", err);
-          res.writeHead(400, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "payload inválido" }));
+          respondError(res, errorStatus(err), "payload inválido");
         }
         return;
       }
 
-      // --- manual post (para testes) ---
-      if (req.method === "POST" && req.url?.startsWith("/webhook/manual")) {
+      // --- manual post (para testes; desativado por defeito) ---
+      if (
+        config.enableManualWebhook &&
+        req.method === "POST" &&
+        req.url?.startsWith("/webhook/manual")
+      ) {
         const url = new URL(req.url, `http://localhost:${port}`);
-        const querySecret = url.searchParams.get("secret");
-        const headerSecret = req.headers["x-webhook-secret"] as string | undefined;
-
-        if (secret && querySecret !== secret && headerSecret !== secret) {
-          res.writeHead(401, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "segredo inválido" }));
+        if (!isAuthorized(url, req, secret)) {
+          respondError(res, 401, "segredo inválido");
           return;
         }
 
@@ -83,7 +72,6 @@ export class IftttProvider implements InstagramProvider {
           const body = await readBody(req);
           const data = JSON.parse(body);
 
-          // aceita formato direto InstagramPost
           const post: InstagramPost = {
             id: data.id ?? `manual-${Date.now()}`,
             shortcode: data.shortcode ?? `manual-${Date.now()}`,
@@ -101,8 +89,7 @@ export class IftttProvider implements InstagramProvider {
           await onNewPost(post);
         } catch (err) {
           console.error("[ifttt] erro no webhook manual:", err);
-          res.writeHead(400, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "payload inválido" }));
+          respondError(res, errorStatus(err), "payload inválido");
         }
         return;
       }
@@ -143,30 +130,21 @@ export class IftttProvider implements InstagramProvider {
    *  - {{SourceUrl}}    — url direto da imagem
    *  - {{CreatedAt}}    — data (ex.: "February 28, 2026 at 03:45PM")
    *  - {{EmbedCode}}    — código HTML de embed (útil para extrair imagem)
-   *
-   * no IFTTT, configura o webhook assim:
-   *  URL:    http://<teu-ip>:<porta>/webhook/ifttt?secret=<segredo>
-   *  Method: POST
-   *  Content-Type: application/json
-   *  Body:
-   *  {
-   *    "caption": "{{Caption}}",
-   *    "url": "{{Url}}",
-   *    "sourceUrl": "{{SourceUrl}}",
-   *    "createdAt": "{{CreatedAt}}"
-   *  }
    */
   private parseIftttPayload(data: any): InstagramPost {
+    if (typeof data !== "object" || data === null) {
+      throw new Error("payload não é um objeto JSON");
+    }
+
     const permalink: string = data.url ?? data.Url ?? data.permalink ?? "";
-    const sourceUrl: string = data.sourceUrl ?? data.SourceUrl ?? data.source_url ?? data.imageUrl ?? "";
+    const sourceUrl: string =
+      data.sourceUrl ?? data.SourceUrl ?? data.source_url ?? data.imageUrl ?? "";
     const caption: string = data.caption ?? data.Caption ?? "";
     const createdAt: string = data.createdAt ?? data.CreatedAt ?? data.created_at ?? "";
 
-    // extrair shortcode do permalink
     const shortcodeMatch = permalink.match(/\/p\/([^/?]+)/);
     const shortcode = shortcodeMatch?.[1] ?? `ifttt-${Date.now()}`;
 
-    // converter data do IFTTT para timestamp Unix
     let timestamp = Math.floor(Date.now() / 1000);
     if (createdAt) {
       const parsed = new Date(createdAt);
@@ -175,11 +153,14 @@ export class IftttProvider implements InstagramProvider {
       }
     }
 
-    // tentar extrair url da imagem do EmbedCode se sourceUrl estiver vazio
     let imageUrl = sourceUrl;
-    if (!imageUrl && data.embedCode) {
-      const imgMatch = (data.embedCode as string).match(/src=["']([^"']+)["']/);
+    if (!imageUrl && typeof data.embedCode === "string") {
+      const imgMatch = data.embedCode.match(/src=["']([^"']+)["']/);
       if (imgMatch) imageUrl = imgMatch[1];
+    }
+
+    if (!permalink && !imageUrl) {
+      throw new Error("payload sem permalink nem imagem utilizável");
     }
 
     return {
@@ -199,11 +180,50 @@ export class IftttProvider implements InstagramProvider {
 // utilitários
 // ---------------------------------------------------------------------------
 
+function isAuthorized(url: URL, req: http.IncomingMessage, secret: string): boolean {
+  const querySecret = url.searchParams.get("secret") ?? "";
+  const headerSecret = (req.headers["x-webhook-secret"] as string | undefined) ?? "";
+
+  if (!querySecret && !headerSecret) return false;
+
+  return safeEqual(querySecret, secret) || safeEqual(headerSecret, secret);
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a, "utf-8");
+  const bb = Buffer.from(b, "utf-8");
+
+  if (ab.length !== bb.length || ab.length === 0) return false;
+
+  return timingSafeEqual(ab, bb);
+}
+
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let body = "";
-    req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => resolve(body));
+    const chunks: Buffer[] = [];
+    let received = 0;
+
+    req.on("data", (chunk: Buffer) => {
+      received += chunk.length;
+      if (received > MAX_BODY_BYTES) {
+        reject(Object.assign(new Error("payload demasiado grande"), { statusCode: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf-8")));
     req.on("error", reject);
   });
+}
+
+function errorStatus(err: unknown): number {
+  return (err as { statusCode?: number })?.statusCode ?? 400;
+}
+
+function respondError(res: http.ServerResponse, status: number, message: string): void {
+  if (res.headersSent || res.writableEnded) return;
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ error: message }));
 }
