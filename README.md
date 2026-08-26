@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&height=210&text=CIAAC%20Bot&fontSize=68&fontAlignY=36&desc=Instagram%20%E2%86%92%20Discord%20Bridge&descSize=17&descAlignY=56&color=gradient:833AB4,E1306C,F77737,FCAF45&animation=fadeIn&section=header" width="100%" alt="CIAAC Bot" />
+<img src="assets/banner.svg" width="720" alt="CIAAC Bot — Instagram → Discord Bridge" />
 
 <!-- badges -->
 
@@ -44,24 +44,9 @@ Providers alternáveis · comandos slash para embeds personalizados · aniversá
 
 O que chega ao teu canal em cada novo post:
 
-```
-╭───────────────────────────────────────────────╮
-│ 🟣 @ciaacoimbra                               │
-│                                               │
-│ 📸 Novo Post                                  │
-│                                               │
-│ Já está tudo pronto para a receção de         │
-│ amanhã! 🎉                                    │
-│                                               │
-│ ❤️ Likes: 214                                 │
-│ ┌───────────────────────────────────────────┐ │
-│ │                                           │ │
-│ │              [ imagem do post ]           │ │
-│ │                                           │ │
-│ └───────────────────────────────────────────┘ │
-│ Instagram — hoje às 14:32                     │
-╰───────────────────────────────────────────────╯
-```
+<div align="center">
+<img src="assets/embed-preview.svg" width="620" alt="Embed do Discord com um novo post de Instagram: autor, título, legenda, likes, imagem e rodapé" />
+</div>
 
 ## 🏗️ Arquitetura
 
@@ -316,6 +301,7 @@ ciaac-bot/
 │   ├── bot.ts             # cliente Discord, routing de interações, envio de embeds
 │   ├── store.ts           # persistência JSON de IDs de posts vistos
 │   └── index.ts           # entry point — factory de providers + wiring
+├── assets/                # banner e pré-visualização do README (SVG autónomos)
 ├── data/                  # criado em runtime — seen-posts.json e birthdays.json
 ├── .github/workflows/     # CI (typecheck + audit)
 ├── Dockerfile
@@ -340,5 +326,5 @@ ciaac-bot/
 [MIT](LICENSE) — usa, modifica e partilha livremente.
 
 <div align="center">
-<img src="https://capsule-render.vercel.app/api?type=waving&height=100&section=footer&color=gradient:FCAF45,F77737,E1306C,833AB4" width="100%" />
+<sub><b>CIAAC Bot</b> · TypeScript · discord.js · Docker</sub>
 </div>
